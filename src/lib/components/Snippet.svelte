@@ -5,6 +5,7 @@
 	import Byline from './Byline.svelte';
 	import Tags from './Tags.svelte';
 	import { hasFancyIntro } from '$lib/fancyIntro';
+	import { truncateHtml } from '$lib/truncateHtml';
 
 	let { post }: { post: InnovatorPost } = $props();
 	let element = $state<HTMLArticleElement | null>(null);
@@ -14,8 +15,9 @@
 			.replace(/<[^>]*>/g, '')
 			.replace(/\s+/g, ' ')
 			.trim();
-	const isTiny = (p: InnovatorPost) => p.content.length < 500;
-	const getSnippetHtml = (p: InnovatorPost) => (isTiny(p) ? p.content : p.excerpt);
+	// Build the snippet from the full content (not WP's tag-stripped excerpt) so
+	// links and embeds in the opening text survive.
+	const snippet = $derived(truncateHtml(post.content));
 	const getFeaturedImageAlt = (p: InnovatorPost) => {
 		if (p.featuredImageAlt) return p.featuredImageAlt;
 		const title = stripHtml(p.title);
@@ -25,8 +27,7 @@
 		Boolean(p.featuredImage && !p.contentHasFeaturedImage);
 	const snippetHasFeaturedVideo = (p: InnovatorPost) => {
 		if (!p.featuredVideo) return false;
-		const snippetHtml = getSnippetHtml(p);
-		return snippetHtml.includes(p.featuredVideo);
+		return snippet.html.includes(p.featuredVideo);
 	};
 	const shouldShowFeaturedVideo = (p: InnovatorPost) =>
 		Boolean(p.featuredVideo && !snippetHasFeaturedVideo(p));
@@ -46,32 +47,9 @@
 		</div>
 		<Tags {post} />
 	</div>
-	{#if isTiny(post)}
-		<div class="page content" class:fancy-intro={hasFancyIntro(post.content)}>
-			{#if shouldShowFeaturedImage(post)}
-				<div class="featured-image-container">
-					<a href={post.relativeLink}>
-						<img src={post.featuredImage} alt={getFeaturedImageAlt(post)} />
-					</a>
-				</div>
-			{/if}
-			{#if shouldShowFeaturedVideo(post)}
-				<div class="featured-video-container">
-					<iframe
-						src={post.featuredVideo}
-						title="YouTube video player"
-						frameborder="0"
-						allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in
--picture; web-share"
-						allowfullscreen
-					></iframe>
-				</div>
-			{/if}
-			{@html post.content}
-		</div>
-	{:else}
+	<div class:page={!snippet.truncated} class:content={!snippet.truncated} class:excerpt={snippet.truncated} class:fancy-intro={!snippet.truncated && hasFancyIntro(post.content)}>
 		{#if shouldShowFeaturedVideo(post)}
-			<div class="video-container">
+			<div class="featured-video-container">
 				<iframe
 					src={post.featuredVideo}
 					title="YouTube video player"
@@ -82,10 +60,14 @@
 			</div>
 		{:else if shouldShowFeaturedImage(post)}
 			<div class="featured-image-container">
-				<img src={post.featuredImage} alt={getFeaturedImageAlt(post)} />
+				<a href={post.relativeLink}>
+					<img src={post.featuredImage} alt={getFeaturedImageAlt(post)} />
+				</a>
 			</div>
 		{/if}
-		<div class="excerpt">{@html post.excerpt}</div>
+		{@html snippet.html}
+	</div>
+	{#if snippet.truncated}
 		<div class="read-more">
 			<a href={post.relativeLink}>Read More</a>
 		</div>
